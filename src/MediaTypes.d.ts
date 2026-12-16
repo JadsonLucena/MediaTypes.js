@@ -43,6 +43,8 @@ declare module '@jadsonlucena/mediatypes' {
      * @method
      * @param {boolean} [force=false] - Force update even if no version changes
      *
+     * @throws {AggregateError} Unable to reach upstream media type sources
+     *
      * @return {Promise<Object.<string, MIMEType[]>>} List of all extensions with their media types
      */
     update(force?: boolean): Promise<Record<string, MIMEType[]>>
