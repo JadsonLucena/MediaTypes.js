@@ -22,7 +22,7 @@ jobs:
 
       - uses: actions/checkout@main
         with:
-          ref: ${{ (github.event_name == 'workflow_call' && inputs.ref) || github.event.release.tag_name || github.sha }}
+          ref: ${{ (github.event_name != 'release' && inputs.ref) || github.event.release.tag_name || github.sha }}
 
       - uses: actions/setup-node@main
         with:
@@ -53,7 +53,7 @@ jobs:
 
       - uses: actions/checkout@main
         with:
-          ref: ${{ (github.event_name == 'workflow_call' && inputs.ref) || github.event.release.tag_name || github.sha }}
+          ref: ${{ (github.event_name != 'release' && inputs.ref) || github.event.release.tag_name || github.sha }}
 
       - uses: actions/setup-node@main
         with:
