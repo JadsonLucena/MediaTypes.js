@@ -433,7 +433,7 @@ describe('Fetch', () => {
 
     const mediaType = new MediaTypes(-1)
 
-    return expect(mediaType.update()).resolves.toStrictEqual({})
+    return expect(mediaType.update()).rejects.toThrow('Unable to reach upstream media type sources')
   })
 
   test('Given that the update method was called and the fetch function throws an exception', () => {
@@ -445,7 +445,7 @@ describe('Fetch', () => {
 
     const mediaType = new MediaTypes(-1)
 
-    return expect(mediaType.update()).resolves.toStrictEqual({})
+    return expect(mediaType.update()).rejects.toThrow('Unable to reach upstream media type sources')
   })
 
   test('Given that the update method was called and the fetch function is rejected', () => {
@@ -457,7 +457,17 @@ describe('Fetch', () => {
 
     const mediaType = new MediaTypes(-1)
 
-    return expect(mediaType.update()).resolves.toStrictEqual({})
+    return expect(mediaType.update()).rejects.toThrow('Unable to reach upstream media type sources')
+  })
+
+  test('Given that one upstream source does not respond and the others do', () => {
+    expect.assertions(1)
+
+    fetch.mockReturnValueOnce(Promise.resolve())
+
+    const mediaType = new MediaTypes(-1)
+
+    return expect(mediaType.update()).resolves.toEqual(expect.any(Object))
   })
 })
 

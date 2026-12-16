@@ -9,6 +9,14 @@ function removeDuplicates (array) {
   return array.filter((v, i, a) => a.findIndex(t => t.essence === v.essence) === i)
 }
 
+function sourceChanged (res, storedVersion, force) {
+  if (!res || !res.ok) {
+    throw new Error('Upstream media type source did not respond')
+  }
+
+  return Boolean(force) || (res.headers.get('etag') && res.headers.get('etag') !== storedVersion)
+}
+
 /**
  * @class
  * @classdesc This is a comprehensive compilation of media types that may be periodically updated
@@ -131,6 +139,8 @@ class MediaTypes {
    * @method
    * @param {boolean} [force=false] - Force update even if no version changes
    *
+   * @throws {AggregateError} Unable to reach upstream media type sources
+   *
    * @return {Promise<Object.<string, MIMEType[]>>} List of all extensions with their media types
    */
   update (force = false) {
@@ -141,7 +151,7 @@ class MediaTypes {
           'Accept-Encoding': 'identity'
         }
       }).then(res => {
-        if (res.status === 200 && (Boolean(force) || (res.headers.get('etag') && res.headers.get('etag') !== this.#versions.apache))) {
+        if (sourceChanged(res, this.#versions.apache, force)) {
           return fetch('https://raw.githubusercontent.com/apache/httpd/trunk/docs/conf/mime.types', {
             headers: {
               'Accept-Encoding': 'identity'
@@ -155,7 +165,7 @@ class MediaTypes {
           'Accept-Encoding': 'identity'
         }
       }).then(res => {
-        if (res.status === 200 && (Boolean(force) || (res.headers.get('etag') && res.headers.get('etag') !== this.#versions.debian))) {
+        if (sourceChanged(res, this.#versions.debian, force)) {
           return fetch('https://salsa.debian.org/debian/media-types/-/raw/master/mime.types', {
             headers: {
               'Accept-Encoding': 'identity'
@@ -169,7 +179,7 @@ class MediaTypes {
           'Accept-Encoding': 'identity'
         }
       }).then(res => {
-        if (res.status === 200 && (Boolean(force) || (res.headers.get('etag') && res.headers.get('etag') !== this.#versions.nginx))) {
+        if (sourceChanged(res, this.#versions.nginx, force)) {
           return fetch('https://raw.githubusercontent.com/nginx/nginx/master/conf/mime.types', {
             headers: {
               'Accept-Encoding': 'identity'
@@ -178,6 +188,10 @@ class MediaTypes {
         }
       })
     ]).then(async results => {
+      if (results.every(result => result.status === 'rejected')) {
+        throw new AggregateError(results.map(result => result.reason), 'Unable to reach upstream media type sources')
+      }
+
       let list = {}
 
       if (results[0].status === 'fulfilled' && results[0].value) {
