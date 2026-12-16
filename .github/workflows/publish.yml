@@ -3,16 +3,26 @@ name: publish
 on:
   release:
     types: [created]
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to publish
+        required: false
+        type: string
 
 jobs:
 
   github:
+
+    if: github.event_name != 'release' || github.actor != 'github-actions[bot]'
 
     runs-on: ubuntu-latest
 
     steps:
 
       - uses: actions/checkout@main
+        with:
+          ref: ${{ (github.event_name == 'workflow_call' && inputs.ref) || github.event.release.tag_name || github.sha }}
 
       - uses: actions/setup-node@main
         with:
@@ -20,18 +30,30 @@ jobs:
           registry-url: 'https://npm.pkg.github.com'
           scope: '@jadsonlucena'
 
-      - run: npm pack --dry-run
-      - run: npm publish
+      - name: Publish
         env:
-          NODE_AUTH_TOKEN: ${{secrets.GITHUB_TOKEN}}
-  
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NAME="$(node -p "require('./package.json').name")"
+          VERSION="$(node -p "require('./package.json').version")"
+          if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
+            echo "${NAME}@${VERSION} is already published"
+            exit 0
+          fi
+          npm pack --dry-run
+          npm publish
+
   npm:
+
+    if: github.event_name != 'release' || github.actor != 'github-actions[bot]'
 
     runs-on: ubuntu-latest
 
     steps:
 
       - uses: actions/checkout@main
+        with:
+          ref: ${{ (github.event_name == 'workflow_call' && inputs.ref) || github.event.release.tag_name || github.sha }}
 
       - uses: actions/setup-node@main
         with:
@@ -39,7 +61,15 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           scope: '@jadsonlucena'
 
-      - run: npm pack --dry-run
-      - run: npm publish --access public
+      - name: Publish
         env:
-          NODE_AUTH_TOKEN: ${{secrets.NPM_TOKEN}}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          NAME="$(node -p "require('./package.json').name")"
+          VERSION="$(node -p "require('./package.json').version")"
+          if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
+            echo "${NAME}@${VERSION} is already published"
+            exit 0
+          fi
+          npm pack --dry-run
+          npm publish --access public
