@@ -28,11 +28,10 @@ jobs:
         run: |
           if [ -n "$PR_BASE" ]; then
             from="$PR_BASE"
-          elif [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
-            from="$(git rev-list --max-parents=0 HEAD)"
-          elif git merge-base --is-ancestor "$BEFORE" HEAD; then
+          elif git cat-file -e "${BEFORE}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$BEFORE" HEAD; then
             from="$BEFORE"
           else
-            from="$(git merge-base "$BEFORE" HEAD)"
+            git fetch --no-tags origin develop
+            from="$(git merge-base HEAD origin/develop)"
           fi
           npx commitlint --from "$from" --to HEAD --verbose
