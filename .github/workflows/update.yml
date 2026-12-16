@@ -1,0 +1,125 @@
+name: update
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: update-database
+  cancel-in-progress: false
+
+jobs:
+
+  update:
+
+    runs-on: ubuntu-latest
+
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      ref: ${{ steps.release.outputs.ref }}
+
+    steps:
+
+      - uses: actions/checkout@main
+
+      - uses: actions/setup-node@main
+        with:
+          node-version: latest
+
+      - name: Update database
+        id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node -e "new (require('./src/MediaTypes'))(-1).update()"
+          node -e "
+            const fs = require('fs')
+            const { execSync } = require('child_process')
+            const committed = JSON.parse(execSync('git show HEAD:src/DB.json', { encoding: 'utf8' })).mediaTypes
+            const current = JSON.parse(fs.readFileSync('src/DB.json', 'utf8')).mediaTypes
+            fs.writeFileSync(process.env.RUNNER_TEMP + '/db-before.json', JSON.stringify(committed))
+            fs.writeFileSync(process.env.RUNNER_TEMP + '/db-after.json', JSON.stringify(current))
+          "
+          status=0
+          git diff --no-index --quiet "$RUNNER_TEMP/db-before.json" "$RUNNER_TEMP/db-after.json" || status=$?
+          if [ "$status" -eq 1 ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "mode=bump" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -ne 0 ]; then
+            exit "$status"
+          else
+            VERSION="$(node -p "require('./package.json').version")"
+            SUBJECT="$(git log -1 --format=%s)"
+            if [ "$SUBJECT" != "chore: update to version ${VERSION}" ]; then
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              echo "mode=skip" >> "$GITHUB_OUTPUT"
+            else
+              if ! gh release view "$VERSION" >/dev/null 2>&1; then
+                echo "release=true" >> "$GITHUB_OUTPUT"
+                echo "mode=publish" >> "$GITHUB_OUTPUT"
+              else
+                package_missing=0
+                NAME="$(node -p "require('./package.json').name")"
+                if ! npm view "${NAME}@${VERSION}" version --registry https://registry.npmjs.org >/dev/null 2>"$RUNNER_TEMP/npm-view.err"; then
+                  if grep -q "E404" "$RUNNER_TEMP/npm-view.err"; then
+                    package_missing=1
+                  else
+                    echo "Registry check failed for https://registry.npmjs.org" >&2
+                    exit 1
+                  fi
+                fi
+                if ! npm view "${NAME}@${VERSION}" version --registry https://npm.pkg.github.com --//npm.pkg.github.com/:_authToken="${GH_TOKEN}" >/dev/null 2>"$RUNNER_TEMP/npm-view.err"; then
+                  if grep -q "E404" "$RUNNER_TEMP/npm-view.err"; then
+                    package_missing=1
+                  else
+                    echo "Registry check failed for https://npm.pkg.github.com" >&2
+                    exit 1
+                  fi
+                fi
+                if [ "$package_missing" -eq 1 ]; then
+                  echo "release=true" >> "$GITHUB_OUTPUT"
+                  echo "mode=publish" >> "$GITHUB_OUTPUT"
+                else
+                  echo "release=false" >> "$GITHUB_OUTPUT"
+                  echo "mode=skip" >> "$GITHUB_OUTPUT"
+                fi
+              fi
+            fi
+          fi
+
+      - name: Version
+        if: steps.plan.outputs.mode == 'bump'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/DB.json
+          git commit -m "chore: update local database"
+          npm version minor -m "chore: update to version %s" --tag-version-prefix=""
+          git push --follow-tags
+
+      - name: Release
+        id: release
+        if: steps.plan.outputs.mode == 'bump' || steps.plan.outputs.mode == 'publish'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if ! gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release create "$VERSION" --title "$VERSION" --notes "chore: update to version ${VERSION}"
+          fi
+          echo "ref=${VERSION}" >> "$GITHUB_OUTPUT"
+
+  publish:
+
+    needs: update
+    if: needs.update.result == 'success' && needs.update.outputs.release == 'true'
+
+    uses: ./.github/workflows/publish.yml
+    with:
+      ref: ${{ needs.update.outputs.ref }}
+    secrets: inherit

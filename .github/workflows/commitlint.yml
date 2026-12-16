@@ -1,6 +1,6 @@
 name: commitlint
 
-on: [push,pull_request]
+on: [push, pull_request]
 
 jobs:
 
@@ -13,5 +13,25 @@ jobs:
       - uses: actions/checkout@main
         with:
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: wagoid/commitlint-github-action@master
+      - uses: actions/setup-node@main
+        with:
+          node-version: latest
+
+      - run: npm install
+
+      - name: Lint commits
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$PR_BASE" ]; then
+            from="$PR_BASE"
+          elif git cat-file -e "${BEFORE}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$BEFORE" HEAD; then
+            from="$BEFORE"
+          else
+            git fetch --no-tags origin develop
+            from="$(git merge-base HEAD origin/develop)"
+          fi
+          npx commitlint --from "$from" --to HEAD --verbose
