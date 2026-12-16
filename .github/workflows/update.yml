@@ -59,33 +59,35 @@ jobs:
               echo "release=false" >> "$GITHUB_OUTPUT"
               echo "mode=skip" >> "$GITHUB_OUTPUT"
             else
-              release_missing=0
-              package_missing=0
               if ! gh release view "$VERSION" >/dev/null 2>&1; then
-                release_missing=1
-              fi
-              NAME="$(node -p "require('./package.json').name")"
-              for registry in "https://registry.npmjs.org" "https://npm.pkg.github.com"; do
-                if [ "$registry" = "https://npm.pkg.github.com" ]; then
-                  code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${GH_TOKEN}" "${registry}/${NAME}/${VERSION}")"
-                else
-                  code="$(curl -sS -o /dev/null -w '%{http_code}' "${registry}/${NAME}/${VERSION}")"
-                fi
-                case "$code" in
-                  200) ;;
-                  404) package_missing=1 ;;
-                  *)
-                    echo "Registry check failed for ${registry} (${code})" >&2
-                    exit 1
-                    ;;
-                esac
-              done
-              if [ "$release_missing" -eq 1 ] || [ "$package_missing" -eq 1 ]; then
                 echo "release=true" >> "$GITHUB_OUTPUT"
                 echo "mode=publish" >> "$GITHUB_OUTPUT"
               else
-                echo "release=false" >> "$GITHUB_OUTPUT"
-                echo "mode=skip" >> "$GITHUB_OUTPUT"
+                package_missing=0
+                NAME="$(node -p "require('./package.json').name")"
+                if ! npm view "${NAME}@${VERSION}" version --registry https://registry.npmjs.org >/dev/null 2>"$RUNNER_TEMP/npm-view.err"; then
+                  if grep -q "E404" "$RUNNER_TEMP/npm-view.err"; then
+                    package_missing=1
+                  else
+                    echo "Registry check failed for https://registry.npmjs.org" >&2
+                    exit 1
+                  fi
+                fi
+                if ! npm view "${NAME}@${VERSION}" version --registry https://npm.pkg.github.com --//npm.pkg.github.com/:_authToken="${GH_TOKEN}" >/dev/null 2>"$RUNNER_TEMP/npm-view.err"; then
+                  if grep -q "E404" "$RUNNER_TEMP/npm-view.err"; then
+                    package_missing=1
+                  else
+                    echo "Registry check failed for https://npm.pkg.github.com" >&2
+                    exit 1
+                  fi
+                fi
+                if [ "$package_missing" -eq 1 ]; then
+                  echo "release=true" >> "$GITHUB_OUTPUT"
+                  echo "mode=publish" >> "$GITHUB_OUTPUT"
+                else
+                  echo "release=false" >> "$GITHUB_OUTPUT"
+                  echo "mode=skip" >> "$GITHUB_OUTPUT"
+                fi
               fi
             fi
           fi
