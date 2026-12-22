@@ -61,8 +61,5 @@
         "jest/globals": true
     },
     "extends": "standard"
-  },
-  "commitlint": {
-    "extends": ["@commitlint/config-conventional"]
   }
 }
