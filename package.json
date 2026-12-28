@@ -1,6 +1,6 @@
 {
   "name": "@jadsonlucena/mediatypes",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "This is a comprehensive compilation of media types that is periodically updated through the following projects: Apache, NGINX and Debian",
   "main": "./src/MediaTypes.js",
   "engines": {
@@ -44,8 +44,16 @@
   "jest": {
     "collectCoverage": true,
     "verbose": true,
-    "collectCoverageFrom": ["./src/*.js"],
-    "coverageReporters": ["clover", "json", "lcov", "text", "html"],
+    "collectCoverageFrom": [
+      "./src/*.js"
+    ],
+    "coverageReporters": [
+      "clover",
+      "json",
+      "lcov",
+      "text",
+      "html"
+    ],
     "coverageThreshold": {
       "global": {
         "branches": 100,
@@ -56,13 +64,17 @@
     }
   },
   "eslintConfig": {
-    "plugins": ["jest"],
+    "plugins": [
+      "jest"
+    ],
     "env": {
-        "jest/globals": true
+      "jest/globals": true
     },
     "extends": "standard"
   },
   "commitlint": {
-    "extends": ["@commitlint/config-conventional"]
+    "extends": [
+      "@commitlint/config-conventional"
+    ]
   }
 }
